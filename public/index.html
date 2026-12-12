@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GapTutor — an AI tutor that finds what you don't know</title>
+<meta name="description" content="Paste your study material and GapTutor quizzes you on understanding, not memory — it finds your weak spots, adapts, and explains what you got wrong.">
+<style>
+:root{--bg:#f7f5ef;--card:#fff;--ink:#1c2430;--muted:#5b6572;--line:#e3ded2;--acc:#0f766e;--acc2:#b45309;--bad:#b91c1c;--ok:#15803d;--warn:#a16207}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 64px}
+header{margin:8px 0 20px}
+h1{font-size:30px;margin:0 0 4px}
+h1 span{color:var(--acc)}
+.tag{color:var(--muted);margin:0 0 10px}
+.badge{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted);background:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0}
+h2{font-size:19px;margin:0 0 8px}
+h3{font-size:15px;margin:16px 0 6px}
+p{margin:8px 0}
+.muted{color:var(--muted);font-size:14px}
+.small{font-size:13px}
+textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:170px;resize:vertical}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--acc);color:#fff}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button.warn{background:var(--acc2)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tabs button{background:#fff;color:var(--ink);border:1px solid var(--line);padding:8px 12px}
+.tabs button.on{background:var(--ink);color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;background:#eef2f0;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;margin:2px 4px 2px 0}
+.chip button{background:none;color:var(--acc);padding:0 0 0 6px;font-size:13px}
+.dots{letter-spacing:2px}
+.verdict{border-radius:10px;padding:14px;margin:12px 0}
+.verdict.understood{background:#ecfdf5;border:1px solid #a7f3d0}
+.verdict.partial{background:#fffbeb;border:1px solid #fde68a}
+.verdict.missed{background:#fef2f2;border:1px solid #fecaca}
+.verdict b{font-size:16px}
+.score{font-size:13px;color:var(--muted)}
+.err{background:#fef2f2;border:1px solid #fecaca;color:var(--bad);border-radius:10px;padding:12px;margin:12px 0}
+.okbox{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:12px;margin:12px 0}
+.progress{height:8px;background:#ece7db;border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--acc)}
+.q{font-size:18px;margin:6px 0 12px}
+blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--acc);background:#f0fdfa}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+.hidden{display:none}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--acc)}
+ol.log{padding-left:20px}
+ol.log li{margin:8px 0}
+.kbd{font-family:ui-monospace,monospace;font-size:12px;background:#f1ede3;padding:1px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>GapTutor <span>— find what you don't know</span></h1>
+<p class="tag">Turn your study material into a tutor that checks real understanding, not memory. It asks, judges your answers in your own words, names your weak spots, and adapts.</p>
+<span class="badge">Edvinci AI Hackathon 2026 · Problem Statement 01</span>
+<span class="badge">AI: Llama 4 Scout 17B via Cloudflare Workers AI</span>
+</header>
+
+<div id="err" class="err hidden" role="alert"></div>
+
+<!-- STEP 1: MATERIAL -->
+<section class="card" id="step-material">
+<h2>1 · Give it your study material</h2>
+<p class="muted">A chapter, your notes, an essay — anything you want to actually understand. The tutor only asks about <b>this</b> material; it never invents questions from elsewhere.</p>
+<div class="tabs" role="tablist">
+<button type="button" data-tab="paste" class="on">Paste text</button>
+<button type="button" data-tab="pdf">Upload a PDF</button>
+<button type="button" data-tab="image">Upload an image</button>
+<button type="button" data-tab="sample">Try the sample</button>
+</div>
+<div id="tab-paste">
+<textarea id="material" placeholder="Paste your notes or a chapter here (at least a short paragraph, up to 12,000 characters)…"></textarea>
+</div>
+<div id="tab-pdf" class="hidden">
+<p>Choose a PDF of your material. The text is read in your browser — the file itself is never uploaded.</p>
+<input type="file" id="pdfFile" accept="application/pdf">
+<p class="muted small" id="pdfStatus"></p>
+</div>
+<div id="tab-image" class="hidden">
+<p>Choose a photo of handwritten or printed notes. Text is read in your browser with OCR.</p>
+<input type="file" id="imgFile" accept="image/*">
+<p class="muted small" id="imgStatus"></p>
+<p class="muted small">Handwriting OCR can misread words. Always check the extracted text below before you start — fix anything it got wrong.</p>
+</div>
+<div id="tab-sample" class="hidden">
+<p>This sample is a short explainer I wrote for the demo: <b>photosynthesis vs cellular respiration</b> — two processes students often mix up. The tutor will try to catch exactly that confusion.</p>
+<button type="button" class="ghost" id="loadSample">Load the sample chapter</button>
+</div>
+<div class="row" style="margin-top:12px">
+<span class="muted small" id="charCount">0 / 12,000 characters</span>
+<span style="flex:1"></span>
+<button type="button" id="buildBtn">Build my tutor →</button>
+</div>
+<p class="muted small">When you press "Build my tutor", the text above is sent to the AI to make your questions. Nothing else leaves your browser; your answers and progress stay on this device.</p>
+</section>
+
+<!-- STEP 2: SESSION -->
+<section class="card hidden" id="step-session">
+<h2>2 · Your tutoring session</h2>
+<div class="row small muted"><span id="sessMeta"></span><span style="flex:1"></span><span>Difficulty <span class="dots" id="diffDots">●●○○○</span></span></div>
+<div class="progress" style="margin:8px 0"><i id="progBar" style="width:0%"></i></div>
+<h3>Key ideas in your material</h3>
+<div id="concepts"></div>
+<div id="qBox">
+<p class="q" id="qText"></p>
+<p class="muted small" id="qHint"></p>
+<textarea id="answer" placeholder="Answer in your own words — explain it like you would to a friend. Copying a sentence from your notes doesn't count."></textarea>
+<div class="row" style="margin-top:10px">
+<button type="button" id="checkBtn">Check my answer</button>
+<button type="button" class="ghost" id="skipBtn">Skip this one</button>
+</div>
+</div>
+<div id="verdictBox" class="hidden"></div>
+<div class="row hidden" id="afterBox" style="margin-top:10px">
+<button type="button" id="nextBtn">Next question →</button>
+<button type="button" class="ghost" id="finishBtn">Finish session &amp; see my weak spots</button>
+</div>
+<h3>Your weak spots so far</h3>
+<div id="weakSpots"><p class="muted">None yet — answer a few questions and the tutor will name them in plain language.</p></div>
+<details>
+<summary>Ask the tutor a question about your material</summary>
+<div class="row" style="margin-top:10px">
+<input type="text" id="askInput" placeholder="e.g. Why do plants need sunlight at night?">
+<button type="button" id="askBtn">Ask</button>
+</div>
+<div id="askOut"></div>
+</details>
+<div class="row" style="margin-top:16px">
+<button type="button" class="ghost" id="restartBtn">Start over with new material</button>
+</div>
+</section>
+
+<!-- STEP 3: SUMMARY -->
+<section class="card hidden" id="step-summary">
+<h2>3 · What you actually know — and what to work on</h2>
+<div id="summaryOut"></div>
+<div class="row" style="margin-top:12px">
+<button type="button" id="exportBtn">Download my report (.md)</button>
+<button type="button" class="ghost" id="againBtn">Keep practising</button>
+<button type="button" class="ghost" id="newBtn">New material</button>
+</div>
+</section>
+
+<footer>
+<p><b>Honest limits.</b> The tutor is an AI model (Llama 4 Scout 17B). It can misjudge an answer — if it does, use "I disagree" and the session records your call. It only knows the material you gave it; it cannot check facts beyond it. OCR of handwriting is best-effort. No account, no tracking: your material is sent to Cloudflare Workers AI only to generate and judge questions, and your session lives in this browser.</p>
+<p>Built for the Edvinci AI Hackathon 2026 (PS-01) with Muse as a coding assistant. Code: <a href="https://github.com/charry99/gaptutor">github.com/charry99/gaptutor</a>.</p>
+</footer>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const API = '/api/tutor';
+const SAMPLE = `PHOTOSYNTHESIS VS CELLULAR RESPIRATION — A SHORT EXPLAINER
+
+Photosynthesis and cellular respiration are near-opposites, and that is exactly why students mix them up. Both move energy around, both involve gases, and both happen in living cells — but they run in opposite directions, in different places, for different reasons.
+
+PHOTOSYNTHESIS — MAKING FOOD FROM SUNLIGHT
+Photosynthesis happens in the chloroplasts of plant cells (and some algae). It takes in carbon dioxide from the air and water from the soil, and, using light energy, builds glucose — a sugar the plant can store and use later. Oxygen is released as a by-product.
+In words: carbon dioxide + water + light energy -> glucose + oxygen.
+The key idea is storage: light energy, which cannot be kept, is converted into chemical energy stored in glucose. This only happens in daylight, because the light reactions need light. Without light, the plant cannot make new food, though it keeps using its stored food.
+
+CELLULAR RESPIRATION — RELEASING ENERGY FROM FOOD
+Cellular respiration happens in the mitochondria of nearly all living cells — plant cells and animal cells alike. It does the reverse: it breaks down glucose, using oxygen, to release the stored chemical energy so the cell can do work. Carbon dioxide and water are released.
+In words: glucose + oxygen -> carbon dioxide + water + energy.
+The key idea is release: the energy locked in food is freed in small, usable amounts. Unlike photosynthesis, respiration runs all the time — day and night — because cells always need energy.
+
+HOW THEY FIT TOGETHER
+The products of one are the starting materials of the other. Photosynthesis produces glucose and oxygen; respiration consumes glucose and oxygen and returns carbon dioxide and water. In a plant, both run at once during the day: photosynthesis faster than respiration in bright light, so the plant gains food overall; at night, only respiration runs, so the plant slowly uses its stores.
+The classic mix-up is to say plants only photosynthesise and animals only respire. Wrong: plants respire too — every living cell respires. A plant kept in darkness for days will not die from lack of photosynthesis alone at first, but from running out of stored food while respiration keeps burning it.
+Another mix-up: oxygen is a waste product of photosynthesis but a raw material for respiration. Carbon dioxide is a raw material for photosynthesis but a waste product of respiration. If you can say, for each gas, which process takes it in and which gives it out, you have the core distinction.`;
+
+const state = { material:'', plan:null, bank:[], current:null, history:[], difficulty:2, drillConcept:null };
+const LS_KEY = 'gaptutor-v1';
+
+function showErr(msg){ const e=$('err'); if(!msg){e.classList.add('hidden');e.textContent='';return;} e.textContent=msg; e.classList.remove('hidden'); window.scrollTo({top:0,behavior:'smooth'}); }
+function setBusy(btn, busy, label){ btn.disabled=busy; if(label){ btn.dataset.label=btn.textContent; btn.textContent=label; } else if(btn.dataset.label){ btn.textContent=btn.dataset.label; delete btn.dataset.label; } }
+async function api(action, body){
+  const r = await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action, ...body}) });
+  const j = await r.json().catch(()=>({ok:false,error:'Bad response from the tutor.'}));
+  if(!j.ok) throw new Error(j.error || 'The tutor failed. Please try again.');
+  return j;
+}
+function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({material:state.material, plan:state.plan, bank:state.bank, history:state.history, difficulty:state.difficulty})); }catch{} }
+function load(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'null'); if(!s||!s.plan) return false; Object.assign(state,{material:s.material,plan:s.plan,bank:s.bank||[],history:s.history||[],difficulty:s.difficulty||2}); return true; }catch{ return false; } }
+function diffDots(d){ return '●'.repeat(d)+'○'.repeat(5-d); }
+function aggWeak(){ const m=new Map(); for(const h of state.history) for(const w of h.weakSpots||[]){ if(h.overridden) continue; m.set(w,(m.get(w)||0)+1);} return [...m.entries()].sort((a,b)=>b[1]-a[1]).map(([spot,count])=>({spot,count})); }
+function renderWeak(){
+  const w=aggWeak(); const box=$('weakSpots');
+  if(!w.length){ box.innerHTML='<p class="muted">None yet — answer a few questions and the tutor will name them in plain language.</p>'; return; }
+  box.innerHTML=w.map(x=>`<span class="chip">${x.spot} ×${x.count}<button type="button" data-drill="${x.spot}">Drill this</button></span>`).join('');
+  box.querySelectorAll('[data-drill]').forEach(b=>b.onclick=()=>drill(b.dataset.drill));
+}
+function renderMeta(){
+  $('sessMeta').textContent = `${state.history.length} answered · ${state.bank.length} planned questions left`;
+  $('diffDots').textContent = diffDots(state.difficulty);
+  $('progBar').style.width = Math.min(100, state.history.length*12)+'%';
+  $('concepts').innerHTML = state.plan.concepts.map(c=>`<span class="chip" title="${c.plain}">${c.name}</span>`).join('');
+}
+function showQuestion(q){
+  state.current=q; $('qText').textContent=q.text;
+  $('qHint').textContent=`About: ${conceptName(q.conceptId)} · difficulty ${q.difficulty}/5 · answer in your own words`;
+  $('answer').value=''; $('answer').disabled=false; $('checkBtn').disabled=false;
+  $('verdictBox').classList.add('hidden'); $('afterBox').classList.add('hidden');
+  $('qBox').classList.remove('hidden'); renderMeta();
+}
+function conceptName(id){ const c=(state.plan.concepts||[]).find(c=>c.id===id); return c?c.name:'this idea'; }
+
+// Tabs
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  ['paste','pdf','image','sample'].forEach(t=>$('tab-'+t).classList.toggle('hidden', t!==b.dataset.tab));
+});
+$('material').addEventListener('input',()=>{ $('charCount').textContent=`${$('material').value.length.toLocaleString()} / 12,000 characters`; });
+$('loadSample').onclick=()=>{ $('material').value=SAMPLE; $('material').dispatchEvent(new Event('input')); document.querySelector('[data-tab="paste"]').click(); showErr(''); };
+
+// PDF extraction (pdf.js, loaded on demand)
+let pdfjsLoaded=false;
+async function loadPdfJs(){
+  if(pdfjsLoaded) return;
+  await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload=res; s.onerror=()=>rej(new Error('Could not load the PDF reader. Check your connection and try again.')); document.head.appendChild(s); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  pdfjsLoaded=true;
+}
+$('pdfFile').addEventListener('change', async (e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('pdfStatus').textContent='Reading your PDF…';
+  try{
+    await loadPdfJs();
+    const buf=await f.arrayBuffer();
+    const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+    let text='';
+    for(let p=1;p<=pdf.numPages && text.length<12000;p++){
+      const page=await pdf.getPage(p);
+      const tc=await page.getTextContent();
+      text+=tc.items.map(i=>i.str).join(' ')+'\n';
+    }
+    $('material').value=text.slice(0,12000); $('material').dispatchEvent(new Event('input'));
+    $('pdfStatus').textContent=`Read ${pdf.numPages} page(s), ${$('material').value.length.toLocaleString()} characters. Check the text on the Paste tab and fix anything that looks wrong.`;
+    document.querySelector('[data-tab="paste"]').click(); showErr('');
+  }catch(err){ $('pdfStatus').textContent=''; showErr(err.message||'Could not read that PDF.'); }
+});
+
+// Image OCR (Tesseract.js, loaded on demand)
+let tessLoaded=false;
+$('imgFile').addEventListener('change', async (e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('imgStatus').textContent='Loading the text reader… (first use downloads it)';
+  try{
+    if(!tessLoaded){
+      await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>rej(new Error('Could not load the OCR reader. Check your connection and try again.')); document.head.appendChild(s); });
+      tessLoaded=true;
+    }
+    const worker=await Tesseract.createWorker('eng', 1, { logger: m=>{ if(m.status==='recognizing text') $('imgStatus').textContent=`Reading your image… ${Math.round(m.progress*100)}%`; } });
+    const { data } = await worker.recognize(f);
+    await worker.terminate();
+    $('material').value=(data.text||'').slice(0,12000); $('material').dispatchEvent(new Event('input'));
+    $('imgStatus').textContent=`Read ${$('material').value.length.toLocaleString()} characters. Handwriting OCR can misread words — check the text on the Paste tab and fix anything wrong before you start.`;
+    document.querySelector('[data-tab="paste"]').click(); showErr('');
+  }catch(err){ $('imgStatus').textContent=''; showErr(err.message||'Could not read that image.'); }
+});
+
+// Build tutor
+$('buildBtn').onclick=async ()=>{
+  const material=$('material').value.trim();
+  if(material.length<200){ showErr('Please give at least a short paragraph of material (200+ characters).'); return; }
+  showErr('');
+  setBusy($('buildBtn'), true, 'Building your tutor…');
+  try{
+    const plan=await api('plan',{material: material.slice(0,12000)});
+    state.material=material.slice(0,12000); state.plan=plan; state.bank=[...plan.questions]; state.history=[]; state.difficulty=2; state.drillConcept=null;
+    $('step-material').classList.add('hidden'); $('step-session').classList.remove('hidden'); $('step-summary').classList.add('hidden');
+    renderWeak(); showQuestion(state.bank.shift()); save();
+    window.scrollTo({top:$('step-session').offsetTop-10, behavior:'smooth'});
+  }catch(err){ showErr(err.message); }
+  finally{ setBusy($('buildBtn'), false); }
+};
+
+// Judge an answer
+$('checkBtn').onclick=async ()=>{
+  const answer=$('answer').value.trim();
+  if(answer.length<3){ showErr('Write a short answer in your own words first — even "I don\'t know, I think…" counts.'); return; }
+  showErr('');
+  setBusy($('checkBtn'), true, 'Checking…'); $('answer').disabled=true;
+  try{
+    const q=state.current;
+    const res=await api('judge',{material:state.material, question:q.text, keyPoints:q.keyPoints||[], answer, difficulty:q.difficulty});
+    const entry={question:q.text, conceptId:q.conceptId, verdict:res.verdict, score:res.score, explanation:res.explanation, weakSpots:res.weakSpots||[], answer, overridden:false};
+    state.history.push(entry);
+    state.difficulty=res.nextDifficulty||state.difficulty;
+    renderVerdict(entry); renderWeak(); renderMeta(); save();
+  }catch(err){ showErr(err.message); $('answer').disabled=false; }
+  finally{ setBusy($('checkBtn'), false); }
+};
+function renderVerdict(h){
+  const box=$('verdictBox'); box.classList.remove('hidden');
+  const label={understood:'You\'ve got it', partial:'Partly there', missed:'Not yet — and that\'s useful'}[h.verdict];
+  box.innerHTML=`<div class="verdict ${h.verdict}"><b>${label}</b> <span class="score">${h.score}/100</span><p>${h.explanation}</p>${h.weakSpots.length?`<p class="small"><b>Weak spot:</b> ${h.weakSpots.join('; ')}</p>`:''}${h.overridden?'<p class="small">You marked this as understood — the tutor will not count it as a weak spot.</p>':''}</div>
+  <button type="button" class="ghost" id="disagreeBtn">I disagree — I did understand this</button>`;
+  $('qBox').classList.add('hidden'); $('afterBox').classList.remove('hidden');
+  $('disagreeBtn').onclick=()=>{ h.overridden=true; h.verdict='understood'; renderVerdict(h); renderWeak(); save(); };
+}
+$('skipBtn').onclick=()=>{ state.history.push({question:state.current.text, conceptId:state.current.conceptId, verdict:'missed', score:0, explanation:'Skipped — the tutor counts a skip as a gap, so it can come back to it.', weakSpots:['skipped: '+conceptName(state.current.conceptId)], answer:'', overridden:false}); renderWeak(); nextQuestion(); };
+$('nextBtn').onclick=()=>nextQuestion();
+async function nextQuestion(){
+  showErr(''); $('verdictBox').classList.add('hidden'); $('afterBox').classList.add('hidden');
+  if(state.bank.length){ showQuestion(state.bank.shift()); save(); return; }
+  $('qText').textContent='Thinking up your next question…'; $('qBox').classList.remove('hidden'); $('answer').value=''; $('answer').disabled=true;
+  try{
+    const res=await api('question',{material:state.material, concepts:state.plan.concepts, history:state.history.map(h=>({question:h.question,verdict:h.verdict,score:h.score})), weakSpots:aggWeak().map(w=>w.spot), difficulty:state.difficulty});
+    showQuestion(res.question); save();
+  }catch(err){ $('answer').disabled=false; showErr(err.message+' You can still finish the session and see your weak spots.'); $('finishBtn').focus(); }
+}
+async function drill(spot){
+  showErr('');
+  const concept=state.plan.concepts.find(c=>spot.toLowerCase().includes(c.name.toLowerCase())) || state.plan.concepts[0];
+  $('qText').textContent='Thinking up a question on: '+spot; $('qBox').classList.remove('hidden'); $('verdictBox').classList.add('hidden'); $('afterBox').classList.add('hidden'); $('answer').value=''; $('answer').disabled=true;
+  try{
+    const res=await api('question',{material:state.material, concepts:state.plan.concepts, history:state.history.map(h=>({question:h.question,verdict:h.verdict,score:h.score})), weakSpots:[spot], difficulty:Math.max(1,state.difficulty-1)});
+    showQuestion({...res.question, conceptId: concept.id}); save();
+    window.scrollTo({top:$('qBox').offsetTop-10, behavior:'smooth'});
+  }catch(err){ $('answer').disabled=false; showErr(err.message); }
+}
+
+// Ask the tutor
+$('askBtn').onclick=async ()=>{
+  const q=$('askInput').value.trim(); if(q.length<3) return;
+  $('askOut').innerHTML='<p class="muted">Thinking…</p>';
+  try{
+    const res=await api('ask',{material:state.material, question:q});
+    $('askOut').innerHTML=`<div class="okbox"><p>${res.answer}</p>${(res.quotes||[]).map(t=>`<blockquote>${t}</blockquote>`).join('')}</div>`;
+  }catch(err){ $('askOut').innerHTML=`<p class="err">${err.message}</p>`; }
+};
+
+// Summary
+$('finishBtn').onclick=()=>renderSummary();
+function renderSummary(){
+  const w=aggWeak();
+  const understood=state.history.filter(h=>h.verdict==='understood').length;
+  const total=state.history.length;
+  const strong={}; for(const h of state.history){ if(h.verdict==='understood') strong[h.conceptId]=(strong[h.conceptId]||0)+1; }
+  const strongNames=Object.entries(strong).sort((a,b)=>b[1]-a[1]).map(([id,n])=>`${conceptName(id)} (${n})`);
+  $('summaryOut').innerHTML=`
+  <p>You answered <b>${total}</b> question(s); <b>${understood}</b> showed real understanding.</p>
+  <h3>Work on these first</h3>
+  ${w.length?`<ol class="log">${w.map(x=>`<li><b>${x.spot}</b> — came up ${x.count} time(s)</li>`).join('')}</ol>`:'<p>No weak spots found — either you know this cold, or the session was short. Try harder questions (difficulty rises as you answer well).</p>'}
+  <h3>Strongest areas</h3>
+  <p>${strongNames.length?strongNames.join(', '):'None yet — keep going.'}</p>
+  <h3>Your session</h3>
+  <ol class="log">${state.history.map(h=>`<li><b>${h.question}</b><br><span class="muted">${h.verdict} · ${h.score}/100${h.overridden?' · you overruled the AI':''}</span><br>${h.explanation||''}</li>`).join('')||'<li>No questions answered yet.</li>'}</ol>`;
+  $('step-session').classList.add('hidden'); $('step-summary').classList.remove('hidden');
+  window.scrollTo({top:$('step-summary').offsetTop-10, behavior:'smooth'});
+}
+$('exportBtn').onclick=()=>{
+  const w=aggWeak();
+  const md=['# GapTutor session report','',`Material: ${state.material.slice(0,200)}${state.material.length>200?'…':''}`,'',`Answered: ${state.history.length} · Understood: ${state.history.filter(h=>h.verdict==='understood').length}`,'','## Work on these first','',...(w.length?w.map(x=>`- ${x.spot} (×${x.count})`):['- No weak spots found']),'','## Session log','',...state.history.map((h,i)=>`${i+1}. **${h.question}** — ${h.verdict} (${h.score}/100)\n   ${h.explanation||''}`),'','_Made with GapTutor — an AI tutor that checks understanding, not memory._'].join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'})); a.download='gaptutor-report.md'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('againBtn').onclick=()=>{ $('step-summary').classList.add('hidden'); $('step-session').classList.remove('hidden'); if(state.bank.length) showQuestion(state.bank.shift()); else nextQuestion(); };
+$('newBtn').onclick=()=>{ try{localStorage.removeItem(LS_KEY);}catch{} location.reload(); };
+$('restartBtn').onclick=()=>{ if(confirm('Start over? Your current session will be cleared.')){ try{localStorage.removeItem(LS_KEY);}catch{} location.reload(); } };
+
+// Restore a previous session
+if(load() && state.plan){
+  $('material').value=state.material; $('material').dispatchEvent(new Event('input'));
+  $('step-material').classList.add('hidden'); $('step-session').classList.remove('hidden');
+  renderWeak();
+  if(state.bank.length) showQuestion(state.bank.shift()); else { state.current=null; $('qBox').classList.add('hidden'); $('afterBox').classList.remove('hidden'); $('verdictBox').classList.add('hidden'); renderMeta(); }
+}
+</script>
+</body>
+</html>

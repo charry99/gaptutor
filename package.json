@@ -1,0 +1,15 @@
+{
+  "description": "GapTutor \u2014 an AI tutor that turns study material into adaptive understanding checks",
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "name": "gaptutor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler pages deploy public --project-name gaptutor --branch main",
+    "dev": "wrangler pages dev public --compatibility-date=2026-12-01",
+    "test": "node --test test/lib.test.js"
+  },
+  "version": "1.0.0"
+}
